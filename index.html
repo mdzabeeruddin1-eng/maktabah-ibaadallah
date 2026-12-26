@@ -228,6 +228,28 @@
     .library-gate h3 { margin: 12px 0 5px; font-size: 18px; }
     .library-gate p { margin: 0; color: var(--muted); font-size: 14px; }
 
+    .pdf-uploader { margin-top: 18px; }
+    .pdf-uploader label { margin-bottom: 7px; }
+    .pdf-uploader input { background: var(--white); }
+    .pdf-note { margin-top: 8px !important; font-size: 12px !important; }
+    .pdf-status { min-height: 1.5em; margin-top: 10px !important; }
+    .pdf-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+
+    .pdf-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--white);
+      font-size: 13px;
+    }
+
+    .pdf-item a { color: var(--green); font-weight: 700; }
+    .pdf-item button { padding: 4px 8px; border: 0; background: transparent; color: #735b2b; font: inherit; text-decoration: underline; cursor: pointer; }
+
     .request {
       margin-top: 58px;
       padding: clamp(24px, 5vw, 42px);
@@ -343,8 +365,15 @@
       </div>
       <div class="library-gate">
         <span class="gate-label">Preview mode</span>
-        <h3>Member library not connected yet</h3>
-        <p>No books or member accounts are available on this preview. PDF access will require a secure backend and approved membership.</p>
+        <h3>Add PDFs to preview</h3>
+        <p>Choose PDF files from your device to preview them here.</p>
+        <div class="pdf-uploader">
+          <label for="pdf-files">Choose PDF files</label>
+          <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple>
+          <p class="pdf-note">Preview only: files stay in this browser session. They are not uploaded, stored, or shared. A secure backend is needed to make PDFs available to members.</p>
+          <p class="pdf-status" id="pdf-status" role="status" aria-live="polite"></p>
+          <ul class="pdf-list" id="pdf-list" aria-label="PDFs selected for this session"></ul>
+        </div>
       </div>
     </section>
 
@@ -379,6 +408,72 @@
       event.preventDefault();
       document.getElementById("form-status").textContent =
         "Membership requests are not connected yet. Your details have not been sent or saved.";
+    });
+
+    const pdfInput = document.getElementById("pdf-files");
+    const pdfList = document.getElementById("pdf-list");
+    const pdfStatus = document.getElementById("pdf-status");
+    const pdfUrls = new Set();
+
+    pdfInput.addEventListener("change", async () => {
+      let added = 0;
+      const messages = [];
+
+      for (const file of pdfInput.files) {
+        if (!file.name.toLowerCase().endsWith(".pdf") ||
+            (file.type && file.type !== "application/pdf")) {
+          messages.push(`Skipped ${file.name}: choose a PDF file.`);
+          continue;
+        }
+
+        let header;
+        try {
+          header = await file.slice(0, 5).text();
+        } catch {
+          messages.push(`Could not read ${file.name}.`);
+          continue;
+        }
+
+        if (header !== "%PDF-") {
+          messages.push(`Skipped ${file.name}: the file is not a valid PDF.`);
+          continue;
+        }
+
+        const url = URL.createObjectURL(file);
+        pdfUrls.add(url);
+
+        const item = document.createElement("li");
+        item.className = "pdf-item";
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = file.name;
+        link.setAttribute("aria-label", `Open ${file.name} in a new tab`);
+
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.textContent = "Remove";
+        removeButton.setAttribute("aria-label", `Remove ${file.name}`);
+        removeButton.addEventListener("click", () => {
+          URL.revokeObjectURL(url);
+          pdfUrls.delete(url);
+          item.remove();
+          pdfStatus.textContent = `${file.name} removed from this preview.`;
+        });
+
+        item.append(link, removeButton);
+        pdfList.append(item);
+        added += 1;
+      }
+
+      if (added) messages.unshift(`${added} PDF${added === 1 ? "" : "s"} ready to preview in this browser.`);
+      pdfStatus.textContent = messages.join(" ");
+      pdfInput.value = "";
+    });
+
+    window.addEventListener("beforeunload", () => {
+      for (const url of pdfUrls) URL.revokeObjectURL(url);
     });
   </script>
 </body>
